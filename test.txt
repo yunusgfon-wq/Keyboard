@@ -1,0 +1,3 @@
+-- Mein erstes Lua-Skript zum Testen
+local nachricht = "Hallo Welt! Das ist ein Test."
+print(nachricht)
