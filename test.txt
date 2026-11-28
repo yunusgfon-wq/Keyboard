@@ -1,3 +1,271 @@
--- Mein erstes Lua-Skript zum Testen
-local nachricht = "Hallo Welt! Das ist ein Test."
-print(nachricht)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "FullRedKeyboardShiftLockGod"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local allButtons = {}
+local isLocked = true
+local shiftLockActive = false
+local godModeActive = false
+local lastSafeCFrame = nil
+
+-- Funktion zum Erstellen roter Knöpfe
+local function createRedButton(text, sizeX, sizeY, posX, posY, keyCode, mouseBtn, isRound)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, sizeX, 0, sizeY)
+    btn.Position = UDim2.new(posX, 0, posY, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(200, 30, 30)
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Text = text
+    btn.TextScaled = true
+    btn.Font = Enum.Font.GothamBold
+    btn.Active = true
+    btn.Draggable = false
+    btn.Parent = gui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = isRound and UDim.new(1, 0) or UDim.new(0, 8)
+    corner.Parent = btn
+
+    btn.MouseButton1Down:Connect(function()
+        btn.BackgroundColor3 = Color3.fromRGB(130, 15, 15)
+        if mouseBtn == 1 then
+            if mouse1press then mouse1press() else VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1) end
+        elseif mouseBtn == 2 then
+            if mouse2press then mouse2press() else VirtualInputManager:SendMouseButtonEvent(0, 0, 1, true, game, 1) end
+        elseif keyCode then
+            VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
+        end
+    end)
+
+    btn.MouseButton1Up:Connect(function()
+        btn.BackgroundColor3 = Color3.fromRGB(200, 30, 30)
+        if mouseBtn == 1 then
+            if mouse1release then mouse1release() else VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 1) end
+        elseif mouseBtn == 2 then
+            if mouse2release then mouse2release() else VirtualInputManager:SendMouseButtonEvent(0, 0, 1, false, game, 1) end
+        elseif keyCode then
+            VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
+        end
+    end)
+
+    table.insert(allButtons, btn)
+    return btn
+end
+
+-- 1. Haupt-Action-Knöpfe rechts: M1, M2 und der 2. große Q-Knopf
+createRedButton("M1", 72, 72, 0.84, 0.52, nil, 1, true)
+createRedButton("Q", 60, 60, 0.74, 0.56, Enum.KeyCode.Q, nil, true)
+createRedButton("M2", 52, 52, 0.85, 0.37, nil, 2, true)
+
+-- 2. Rote W, A, S, D Lauf-Knöpfe links
+createRedButton("W", 52, 52, 0.11, 0.52, Enum.KeyCode.W, nil, false)
+createRedButton("A", 52, 52, 0.04, 0.65, Enum.KeyCode.A, nil, false)
+createRedButton("S", 52, 52, 0.11, 0.65, Enum.KeyCode.S, nil, false)
+createRedButton("D", 52, 52, 0.18, 0.65, Enum.KeyCode.D, nil, false)
+
+-- 3. Komplette Keyboard-Reihen oben (inkl. erstem Q-Button)
+local row1 = {
+    {"1", Enum.KeyCode.One}, {"2", Enum.KeyCode.Two}, {"3", Enum.KeyCode.Three},
+    {"4", Enum.KeyCode.Four}, {"5", Enum.KeyCode.Five}, {"Q", Enum.KeyCode.Q},
+    {"E", Enum.KeyCode.E}, {"R", Enum.KeyCode.R}, {"T", Enum.KeyCode.T}, {"Y", Enum.KeyCode.Y}
+}
+local row2 = {
+    {"F", Enum.KeyCode.F}, {"G", Enum.KeyCode.G}, {"H", Enum.KeyCode.H},
+    {"Z", Enum.KeyCode.Z}, {"X", Enum.KeyCode.X}, {"C", Enum.KeyCode.C},
+    {"V", Enum.KeyCode.V}, {"B", Enum.KeyCode.B}, {"Ctrl", Enum.KeyCode.LeftControl}, {"Space", Enum.KeyCode.Space}
+}
+
+for i, info in ipairs(row1) do
+    createRedButton(info[1], 44, 38, 0.24 + ((i - 1) * 0.054), 0.11, info[2], nil, false)
+end
+
+for i, info in ipairs(row2) do
+    createRedButton(info[1], 44, 38, 0.24 + ((i - 1) * 0.054), 0.21, info[2], nil, false)
+end
+
+-- 4. SHIFT LOCK Button
+local shiftBtn = Instance.new("TextButton")
+shiftBtn.Size = UDim2.new(0, 95, 0, 38)
+shiftBtn.Position = UDim2.new(0.72, 0, 0.38, 0)
+shiftBtn.BackgroundColor3 = Color3.fromRGB(180, 30, 30)
+shiftBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+shiftBtn.Text = "SHIFT: OFF"
+shiftBtn.TextScaled = true
+shiftBtn.Font = Enum.Font.GothamBold
+shiftBtn.Draggable = false
+shiftBtn.Parent = gui
+
+local shiftCorner = Instance.new("UICorner")
+shiftCorner.CornerRadius = UDim.new(0, 10)
+shiftCorner.Parent = shiftBtn
+table.insert(allButtons, shiftBtn)
+
+shiftBtn.MouseButton1Click:Connect(function()
+    shiftLockActive = not shiftLockActive
+    shiftBtn.Text = shiftLockActive and "SHIFT: ON" or "SHIFT: OFF"
+    shiftBtn.BackgroundColor3 = shiftLockActive and Color3.fromRGB(30, 170, 60) or Color3.fromRGB(180, 30, 30)
+    
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.AutoRotate = not shiftLockActive
+        hum.CameraOffset = shiftLockActive and Vector3.new(1.75, 0, 0) or Vector3.new(0, 0, 0)
+    end
+end)
+
+-- 5. GOD MODE Button (Anti-Bomben-Geist + Anti-Fling + Auto-Return)
+local godBtn = Instance.new("TextButton")
+godBtn.Size = UDim2.new(0, 88, 0, 34)
+godBtn.Position = UDim2.new(0.62, 0, 0.02, 0)
+godBtn.BackgroundColor3 = Color3.fromRGB(180, 30, 30)
+godBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+godBtn.Text = "GOD: OFF"
+godBtn.TextScaled = true
+godBtn.Font = Enum.Font.GothamBold
+godBtn.Draggable = false
+godBtn.Parent = gui
+
+local godCorner = Instance.new("UICorner")
+godCorner.CornerRadius = UDim.new(0, 8)
+godCorner.Parent = godBtn
+table.insert(allButtons, godBtn)
+
+godBtn.MouseButton1Click:Connect(function()
+    godModeActive = not godModeActive
+    godBtn.Text = godModeActive and "GOD: ON" or "GOD: OFF"
+    godBtn.BackgroundColor3 = godModeActive and Color3.fromRGB(30, 170, 60) or Color3.fromRGB(180, 30, 30)
+end)
+
+-- Erkennt Bomben/Explosionen von Geistern und weicht automatisch aus!
+workspace.DescendantAdded:Connect(function(obj)
+    if godModeActive and obj:IsA("Explosion") then
+        obj.BlastPressure = 0
+        obj.BlastRadius = 0
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if root and (root.Position - obj.Position).Magnitude < 45 then
+            local oldPos = root.CFrame
+            root.CFrame = oldPos + Vector3.new(0, 45, 0)
+            root.AssemblyLinearVelocity = Vector3.zero
+            task.delay(0.45, function()
+                if root and root.Parent then
+                    root.CFrame = oldPos
+                    root.AssemblyLinearVelocity = Vector3.zero
+                end
+            end)
+        end
+    end
+end)
+
+-- Kehrt bei einem Server-Kill sofort an die letzte Position zurück
+player.CharacterAdded:Connect(function(newChar)
+    if godModeActive and lastSafeCFrame then
+        local root = newChar:WaitForChild("HumanoidRootPart", 3)
+        if root then
+            task.wait(0.1)
+            root.CFrame = lastSafeCFrame
+        end
+    end
+end)
+
+-- Dauerhafte Schleife für Shift-Lock, Anti-Touch & Anti-Fling
+RunService.Heartbeat:Connect(function()
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+
+    if shiftLockActive and root and hum and hum.Health > 0 then
+        hum.AutoRotate = false
+        local _, yRot, _ = camera.CFrame:ToOrientation()
+        root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yRot, 0)
+    end
+
+    if godModeActive and char and hum and root then
+        if hum.Health > 0 then
+            lastSafeCFrame = root.CFrame
+        end
+        hum.BreakJointsOnDeath = false
+        hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+        hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+        hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+        if hum.Health < hum.MaxHealth then
+            hum.Health = hum.MaxHealth
+        end
+        -- Verhindert Wegfliegen durch Bomben-Druckwellen
+        if root.AssemblyLinearVelocity.Magnitude > 95 then
+            root.AssemblyLinearVelocity = Vector3.zero
+        end
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanTouch = false
+            end
+        end
+    elseif hum and char then
+        hum.BreakJointsOnDeath = true
+        hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanTouch = true
+            end
+        end
+    end
+end)
+
+-- 6. CLOSE / OPEN Button oben
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0, 85, 0, 34)
+toggleBtn.Position = UDim2.new(0.38, 0, 0.02, 0)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(160, 20, 20)
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.Text = "CLOSE"
+toggleBtn.TextScaled = true
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.Draggable = false
+toggleBtn.Parent = gui
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 8)
+toggleCorner.Parent = toggleBtn
+
+local isOpen = true
+toggleBtn.MouseButton1Click:Connect(function()
+    isOpen = not isOpen
+    toggleBtn.Text = isOpen and "CLOSE" or "OPEN"
+    toggleBtn.BackgroundColor3 = isOpen and Color3.fromRGB(160, 20, 20) or Color3.fromRGB(30, 160, 50)
+    for _, b in ipairs(allButtons) do
+        b.Visible = isOpen
+    end
+end)
+
+-- 7. LOCKED / MOVE Button oben
+local lockBtn = Instance.new("TextButton")
+lockBtn.Size = UDim2.new(0, 85, 0, 34)
+lockBtn.Position = UDim2.new(0.50, 0, 0.02, 0)
+lockBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+lockBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+lockBtn.Text = "LOCKED"
+lockBtn.TextScaled = true
+lockBtn.Font = Enum.Font.GothamBold
+lockBtn.Draggable = false
+lockBtn.Parent = gui
+
+local lockCorner = Instance.new("UICorner")
+lockCorner.CornerRadius = UDim.new(0, 8)
+lockCorner.Parent = lockBtn
+
+lockBtn.MouseButton1Click:Connect(function()
+    isLocked = not isLocked
+lockBtn.Text = isLocked and "LOCKED" or "MOVE"
+lockBtn.BackgroundColor3 = isLocked and Color3.fromRGB(50, 50, 50) or Color3.fromRGB(210, 130, 20)
+for _, b in ipairs(allButtons) do
+b.Draggable = not isLocked
+end
+end)
